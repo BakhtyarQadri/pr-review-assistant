@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% if review.passed %}PR Reviewed — All Clear{% else %}PR Reviewed — Violations Found{% endif %}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0d1117; color: #c9d1d9; line-height: 1.6; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+
+    /* Header */
+    .header { border: 1px solid #30363d; border-radius: 8px; padding: 1.5rem; margin-bottom: 2rem; background: #161b22; }
+    .header h1 { font-size: 1.4rem; color: #e6edf3; margin-bottom: 0.5rem; }
+    .header a { color: #58a6ff; text-decoration: none; font-size: 0.9rem; }
+    .status-pass { color: #3fb950; font-weight: bold; }
+    .status-fail { color: #f85149; font-weight: bold; }
+
+    /* Stats */
+    .stats { display: flex; gap: 1rem; margin: 1rem 0; flex-wrap: wrap; }
+    .stat-card { flex: 1; min-width: 120px; border-radius: 6px; padding: 1rem; text-align: center; border: 1px solid #30363d; }
+    .stat-card .count { font-size: 2rem; font-weight: bold; display: block; }
+    .stat-card .label { font-size: 0.8rem; color: #8b949e; }
+    .stat-critical { border-color: #f85149; background: #1a0a0a; }
+    .stat-critical .count { color: #f85149; }
+    .stat-critical .label { color: #f85149; }
+    .stat-warning { border-color: #f9c74f; background: #1a130a; }
+    .stat-warning .count { color: #f9c74f; }
+    .stat-warning .label { color: #f9c74f; }
+    .stat-suggestion { border-color: #388bfd; background: #0a0f1a; }
+    .stat-suggestion .count { color: #388bfd; }
+    .stat-suggestion .label { color: #388bfd; }
+    .stat-files { border-color: #30363d; background: #161b22; }
+    .stat-files .count { color: #8b949e; }
+
+    /* Summary */
+    .summary { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1.5rem; margin-bottom: 2rem; }
+    .summary h2 { color: #e6edf3; margin-bottom: 0.75rem; font-size: 1rem; }
+    .summary p { color: #c9d1d9; }
+
+    /* File sections */
+    .file-section { border: 1px solid #30363d; border-radius: 8px; margin-bottom: 1.5rem; overflow: hidden; }
+    .file-header { background: #161b22; padding: 0.75rem 1rem; display: flex; align-items: center; gap: 0.75rem; cursor: pointer; }
+    .file-path { font-family: "SFMono-Regular", Consolas, monospace; font-size: 0.9rem; color: #58a6ff; }
+    .file-language { font-size: 0.75rem; color: #8b949e; background: #21262d; padding: 0.1rem 0.5rem; border-radius: 10px; }
+    .file-badge { font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 10px; }
+    .badge-critical { background: #2d1117; color: #f85149; border: 1px solid #f85149; }
+    .badge-warning { background: #2d1e0a; color: #f9c74f; border: 1px solid #f9c74f; }
+    .badge-suggestion { background: #0a1629; color: #388bfd; border: 1px solid #388bfd; }
+
+    /* Findings table */
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th { background: #1c2128; color: #8b949e; padding: 0.6rem 1rem; text-align: left; font-weight: 600; border-bottom: 1px solid #30363d; }
+    td { padding: 0.75rem 1rem; border-bottom: 1px solid #21262d; vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #1c2128; }
+
+    .sev-critical { color: #f85149; font-weight: bold; }
+    .sev-warning { color: #f9c74f; font-weight: bold; }
+    .sev-suggestion { color: #388bfd; font-weight: bold; }
+
+    .fix-code { font-family: "SFMono-Regular", Consolas, monospace; font-size: 0.8rem; background: #1c2128; padding: 0.4rem 0.6rem; border-radius: 4px; white-space: pre-wrap; border-left: 3px solid #388bfd; }
+    .line-ref { font-family: monospace; color: #8b949e; font-size: 0.8rem; }
+    .rule-text { color: #8b949e; font-size: 0.8rem; font-style: italic; }
+
+    /* No violations */
+    .no-issues { text-align: center; padding: 3rem; color: #3fb950; }
+
+    /* File filter summary */
+    .filter-section { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1rem 1.5rem; margin-bottom: 2rem; font-size: 0.85rem; color: #8b949e; }
+    .filter-section span { font-family: "SFMono-Regular", Consolas, monospace; color: #c9d1d9; }
+
+    /* Footer */
+    .footer { text-align: center; padding: 2rem; color: #8b949e; font-size: 0.8rem; border-top: 1px solid #30363d; margin-top: 2rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <div class="header">
+      <h1>
+        {% if review.passed %}
+          ✅ PR Reviewed — <span class="status-pass">All Clear</span>
+        {% else %}
+          🔍 PR Reviewed — <span class="status-fail">Violations Found</span>
+        {% endif %}
+      </h1>
+      <div style="margin-top: 0.5rem; font-size: 0.85rem; color: #8b949e;">
+        PR: <a href="{{ review.pr_url }}" target="_blank">{{ review.pr_url }}</a>
+      </div>
+      <div style="margin-top: 0.4rem; font-size: 0.85rem; color: #8b949e;">
+        Repo: <a href="https://github.com/{{ review.repo }}" target="_blank">{{ review.repo }}</a>
+        &nbsp;|&nbsp; Reviewed by: PR Review Assistant
+        &nbsp;|&nbsp; {{ review.reviewed_at.astimezone().strftime('%Y-%m-%d %H:%M') }}
+        {% set tz = review.reviewed_at.astimezone().strftime('%z') %}
+        (UTC{{ tz[:3] }}:{{ tz[3:] }})
+        {% if review.elapsed_seconds %}&nbsp;|&nbsp; Completed in {{ review.elapsed_seconds }}s{% endif %}
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats">
+      <div class="stat-card stat-critical">
+        <span class="count">{{ review.critical_count }}</span>
+        <span class="label">Criticals</span>
+      </div>
+      <div class="stat-card stat-warning">
+        <span class="count">{{ review.warning_count }}</span>
+        <span class="label">Warnings</span>
+      </div>
+      <div class="stat-card stat-suggestion">
+        <span class="count">{{ review.suggestion_count }}</span>
+        <span class="label">Suggestions</span>
+      </div>
+      <div class="stat-card stat-files">
+        <span class="count">{{ review.files_reviewed }}</span>
+        <span class="label">Files reviewed</span>
+      </div>
+    </div>
+
+    <!-- Summary -->
+    <div class="summary">
+      <h2>Overall Summary</h2>
+      <p>{{ review.summary }}</p>
+    </div>
+
+    <!-- File filter summary -->
+    {% if review.skipped_files or review.partial_files %}
+    <div class="filter-section">
+      <div style="font-weight:600; color:#c9d1d9; margin-bottom:0.5rem;">File Coverage</div>
+      {% if review.skipped_files %}
+        <div>⊘ <strong>Skipped</strong> (no review): <span>{{ review.skipped_files | join(', ') }}</span></div>
+      {% endif %}
+      {% if review.partial_files %}
+        <div>↓ <strong>Partial review</strong> (arch + security only): <span>{{ review.partial_files | join(', ') }}</span></div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Findings -->
+    {% if review.total_findings == 0 %}
+      <div class="no-issues">
+        <strong>No violations found!</strong><br>
+        All {{ review.files_reviewed }} reviewed files pass all standards checks.
+      </div>
+    {% else %}
+      {% for file_review in review.file_reviews %}
+        {% if file_review.findings %}
+          <div class="file-section">
+            <div class="file-header">
+              <span class="file-path">{{ file_review.file_path }}</span>
+              <span class="file-language">{{ file_review.language }}</span>
+              {% if file_review.critical_count > 0 %}
+                <span class="file-badge badge-critical">{{ file_review.critical_count }} criticals</span>
+              {% endif %}
+              {% if file_review.warning_count > 0 %}
+                <span class="file-badge badge-warning">{{ file_review.warning_count }} warnings</span>
+              {% endif %}
+              {% if file_review.suggestion_count > 0 %}
+                <span class="file-badge badge-suggestion">{{ file_review.suggestion_count }} suggestions</span>
+              {% endif %}
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:110px">Severity</th>
+                  <th style="width:60px">Line</th>
+                  <th style="width:200px">Rule violated</th>
+                  <th>Issue</th>
+                  <th>Suggested fix</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for finding in file_review.findings %}
+                  <tr>
+                    <td class="sev-{{ finding.severity.value.lower() }}">
+                      {{ finding.severity.value }}
+                    </td>
+                    <td class="line-ref">
+                      {% if finding.line_start %}{{ finding.line_start }}{% if finding.line_end and finding.line_end != finding.line_start %}–{{ finding.line_end }}{% endif %}{% else %}—{% endif %}
+                    </td>
+                    <td class="rule-text">{{ finding.rule_violated }}</td>
+                    <td>{{ finding.issue }}</td>
+                    <td><div class="fix-code">{{ finding.suggested_fix }}</div></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+
+    <div class="footer">
+      Generated by PR Review Assistant
+      &nbsp;|&nbsp; {{ review.reviewed_at.astimezone().strftime('%Y-%m-%d %H:%M') }}
+      {% set tz = review.reviewed_at.astimezone().strftime('%z') %}(UTC{{ tz[:3] }}:{{ tz[3:] }})
+      {% if review.elapsed_seconds %}&nbsp;|&nbsp; Completed in {{ review.elapsed_seconds }}s{% endif %}
+    </div>
+
+  </div>
+</body>
+</html>
